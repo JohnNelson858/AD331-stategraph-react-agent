@@ -1,6 +1,7 @@
 """Execute validated tool calls behind runtime approval checks."""
 
 import json
+from time import perf_counter
 
 from langchain_core.messages import ToolMessage
 
@@ -74,6 +75,7 @@ async def tool_executor_node(state: AgentState) -> dict:
             f"EXECUTION_POLICY_ERROR: {type(exc).__name__}.",
         )
 
+    started = perf_counter()
     try:
         if state.get("fault_injection", False) and not sensitive:
             result = {
@@ -139,6 +141,8 @@ async def tool_executor_node(state: AgentState) -> dict:
                 "tool_name": name,
                 "arguments": arguments,
                 "fingerprint": fingerprint,
+                "tool_call_id": request["id"],
+                "latency_ms": round((perf_counter() - started) * 1000),
                 "result": result,
             },
         ],

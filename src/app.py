@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.checkpoint import open_checkpointer
 from src.graph import build_graph
+from src.demo_model import RehearsalModel, RepeatingMetricsModel
 from src.model import create_model
 from src.service import AgentService, WorkflowConflict
 from src.state import initial_state
@@ -33,6 +35,7 @@ class LoginInput(ApiInput):
 
 class PromptInput(ApiInput):
     prompt: str = Field(min_length=1, max_length=4000)
+    fault_injection: bool = Field(default=False, strict=True)
 
 
 class ApprovalInput(ApiInput):
@@ -45,11 +48,19 @@ def create_app(model=None, database_path=None) -> FastAPI:
     async def lifespan(application):
         application.state.security = WebSecurity()
 
+        mode = "test" if model is not None else os.getenv("APP_MODE", "live").strip().lower()
+        if mode not in {"test", "live", "demo"}:
+            raise ValueError("APP_MODE must be live or demo.")
+        application.state.mode = mode
+
         async with open_checkpointer(database_path) as saver:
-            selected_model = create_model() if model is None else model
+            selected_model = model
+            if model is None:
+                selected_model = RehearsalModel() if mode == "demo" else create_model()
 
             application.state.service = AgentService(
-                build_graph(selected_model, saver)
+                build_graph(selected_model, saver),
+                probe_graph=build_graph(RepeatingMetricsModel(), saver),
             )
 
             yield
@@ -97,13 +108,21 @@ def create_app(model=None, database_path=None) -> FastAPI:
             "thread_id": thread_id,
             "next_nodes": list(snapshot.next),
             "state": values,
+            "busy": application.state.service.is_busy(thread_id),
+            "execution_mode": application.state.mode,
         }
 
     @application.middleware("http")
     async def response_headers(request, call_next):
+        # Browser writes must come from this host; do not enable wildcard CORS.
+        origin = request.headers.get("origin")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin:
+            if urlsplit(origin).netloc != request.headers.get("host"):
+                return JSONResponse(status_code=403, content={"detail": "Cross-origin requests are not allowed."})
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         return response
 
     @application.exception_handler(WorkflowConflict)
@@ -127,6 +146,7 @@ def create_app(model=None, database_path=None) -> FastAPI:
             "graph_engine": "LangGraph",
             "checkpointer": "SQLite",
             "max_iterations": 6,
+            "execution_mode": application.state.mode,
         }
 
     @application.post("/api/login")
@@ -214,6 +234,7 @@ def create_app(model=None, database_path=None) -> FastAPI:
         await application.state.service.run_turn(
             thread_id,
             payload.prompt,
+            fault_injection=payload.fault_injection,
         )
 
         return await state_payload(thread_id)

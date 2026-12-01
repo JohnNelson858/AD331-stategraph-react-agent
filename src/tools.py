@@ -19,6 +19,7 @@ ReplicaCount = Annotated[
 TransferAmount = Annotated[
     float,
     Field(
+        strict=True,
         gt=0,
         le=10_000,
         multiple_of=0.01,

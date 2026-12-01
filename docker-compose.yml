@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8008:8008"
+    env_file: .env
+    environment:
+      PORT: "8008"
+      CHECKPOINT_DB: /app/data/checkpoints.db
+      COOKIE_SECURE: "false"
+    volumes:
+      - checkpoints:/app/data
+    restart: unless-stopped
+volumes:
+  checkpoints:

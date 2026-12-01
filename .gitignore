@@ -1,4 +1,4 @@
-﻿.venv/
+.venv/
 .env
 __pycache__/
 *.py[cod]
@@ -7,3 +7,8 @@ __pycache__/
 htmlcov/
 data/*.db
 data/*.db-*
+data/*.sqlite*
+.env.*
+!.env.example
+playwright-report/
+test-results/

@@ -18,8 +18,9 @@ class WorkflowConflict(RuntimeError):
 class AgentService:
     """Serialize changes to each conversation within one app process."""
 
-    def __init__(self, graph):
+    def __init__(self, graph, probe_graph=None):
         self.graph = graph
+        self.probe_graph = probe_graph
         self._locks: dict[str, asyncio.Lock] = {}
 
     @staticmethod
@@ -62,7 +63,13 @@ class AgentService:
             {"configurable": {"thread_id": thread_id}}
         )
 
-    async def run_turn(self, thread_id: str, prompt: str):
+    def is_busy(self, thread_id: str) -> bool:
+        lock = self._locks.get(thread_id)
+        return lock is not None and lock.locked()
+
+    async def run_turn(
+        self, thread_id: str, prompt: str, *, fault_injection: bool = False
+    ):
         """Start a new user turn while preserving conversation messages."""
         if not isinstance(prompt, str):
             raise ValueError("Prompt must be text.")
@@ -74,6 +81,11 @@ class AgentService:
 
         if len(prompt) > 4000:
             raise ValueError("Prompt must contain at most 4,000 characters.")
+
+        if type(fault_injection) is not bool:
+            raise ValueError("Fault injection must be a boolean.")
+        if fault_injection and self.probe_graph is None:
+            raise ValueError("Circuit-breaker diagnostic is unavailable.")
 
         async with self.exclusive(thread_id):
             previous = await self.snapshot(thread_id)
@@ -88,8 +100,10 @@ class AgentService:
             state["run_id"] = uuid4().hex
             state["status"] = "running"
             state["messages"] = [HumanMessage(content=prompt)]
+            state["fault_injection"] = fault_injection
 
-            return await self.graph.ainvoke(
+            selected_graph = self.probe_graph if fault_injection else self.graph
+            return await selected_graph.ainvoke(
                 state,
                 {"configurable": {"thread_id": thread_id}},
             )
