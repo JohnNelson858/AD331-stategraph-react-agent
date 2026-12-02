@@ -66,6 +66,7 @@ def abort_recovery(state: AgentState) -> dict:
         "pending_approval": None,
         "approval_status": "REJECTED",
         "status": "aborted",
+        "needs_tool_call": False,
         "error_reason": None,
         "trace": event(
             state,
@@ -97,6 +98,7 @@ def error_node(state: AgentState) -> dict:
         "pending_approval": None,
         "approval_status": None,
         "status": "error",
+        "needs_tool_call": False,
         "error_reason": reason,
         "trace": event(
             state,

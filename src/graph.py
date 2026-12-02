@@ -25,6 +25,9 @@ def route_after_agent(state: AgentState) -> str:
     if state.get("status") == "error":
         return "error_node"
 
+    if state.get("needs_tool_call", False):
+        return "agent_node"
+
     if state.get("pending_tool_calls"):
         return "select_tool_node"
 
@@ -64,6 +67,7 @@ def build_graph(model, checkpointer):
         "agent_node",
         route_after_agent,
         {
+            "agent_node": "agent_node",
             "error_node": "error_node",
             "select_tool_node": "select_tool_node",
             END: END,

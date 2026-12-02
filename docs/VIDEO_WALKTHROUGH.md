@@ -26,7 +26,7 @@ John Nelson · AD331 · State-Graph ReAct Agent
 
 ## 0:55–2:15 — AI generation and two genuine audit findings
 
-**Show / point:** Ctrl+P `ai_prompt_log.md`. Point to **Initial request and generation provenance**, the baseline commit link, **Audit 1**, and its reproduction/diff. Ctrl+P `src/tools.py`, Ctrl+F `TransferAmount`; point directly to `strict=True`. Return to the audit log's **Audit 2**, then expand **src → static** to show all three tracked assets. Briefly open `tests/test_security.py` and find `test_invalid_transfer_arguments_rejected`.
+**Show / point:** Ctrl+P `ai_prompt_log.md`. Point to **Initial request and generation provenance**, the baseline commit link, **Audit 1**, and its reproduction/diff. Ctrl+P `src/tools.py`, Ctrl+F `TransferAmount`; point directly to `strict=True`. Return to the audit log’s **Audit 3**. Open `src/agent_node.py`, find `needs_repair`, then find `tool_choice="required"`. Briefly open `tests/test_security.py` and find `test_invalid_transfer_arguments_rejected`.
 
 **Say:**
 
@@ -34,7 +34,7 @@ John Nelson · AD331 · State-Graph ReAct Agent
 >
 > The first concrete flaw was numeric coercion. The original transfer schema accepted the boolean true and converted it into one dollar. Range checks alone did not reject it. I added strict numeric validation here, while preserving valid integer and decimal amounts. The regression tests reject booleans, numeric strings, nonfinite numbers, and fractional cents. The approval gate cannot replace a correct argument contract.
 >
-> The second flaw appeared in a fresh clone. The local machine had an empty static directory, but Git did not track that directory. Importing the web application failed before startup. The finished repository includes the HTML, CSS, and JavaScript assets, and an HTTP test verifies they are served.
+> The second flaw appeared with the live model: it asked for approval in chat without proposing a function call, and the interface marked that response completed. I clarified the tool descriptions and added one bounded, tool-required repair cycle. The proposal still passes the real approval gate, and the retry consumes the same reasoning budget.
 >
 > I also audited state mutation, rejection loops, normalized hashes, checkpoint lifetime, session isolation, and concurrent submissions. Those controls are documented and tested; I did not claim every possible defect existed in the draft.
 

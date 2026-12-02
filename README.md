@@ -44,6 +44,7 @@ Try **Safe metrics**, then **Memory** and follow up with `What is my name?` in t
 ```mermaid
 flowchart TD
     S([START]) --> A[agent_node]
+    A -->|prose approval handoff: bounded repair| A
     A -->|tool proposals| Q[select_tool_node]
     A -->|final response| E([END])
     Q --> C[circuit_breaker_node]
@@ -81,6 +82,9 @@ Each graph transition is checkpointed. Database storage is managed for the appli
 | `pending_approval`, `approval_status` | Exact action ticket and operator decision. |
 | `status`, `error_reason` | Ready/running/paused/completed/aborted/error outcome and diagnostics. |
 | `trace`, `fault_injection` | Inspectable execution events and controlled failure demonstration. |
+| `needs_tool_call` | Request one tool-required repair after an approval handoff in prose. |
+
+A chat message asking for approval does not create a ticket. If the model makes that handoff without a function call, the graph checkpoints a repair flag and retries once with an explicit reminder and `tool_choice="required"`. That attempt counts toward the same six-turn budget; repeated failure stops with `MISSING_TOOL_PROPOSAL`. The retry only proposes a tool; it never bypasses validation or grants approval. Final answers return to ordinary tool choice after the proposal.
 
 New user turns reset workflow counters and the queue; the message reducer preserves the conversation. Approval resumes use `Command(resume=...)` without resetting counters. Nodes return updates rather than mutating incoming state.
 

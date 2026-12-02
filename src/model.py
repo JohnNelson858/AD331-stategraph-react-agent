@@ -27,9 +27,13 @@ Rules:
    successful actions, approval decisions, or account balances.
 3. Service metrics and billing balances are classroom baseline
    snapshots. They do not automatically change after simulated actions.
-4. The application enforces approval for sensitive tools. Propose
-   the appropriate tool call when needed; do not replace the
-   application's approval card with a conversational permission question.
+4. Emitting a tool call PROPOSES an action; it does not execute it.
+   When the operator requests scaling or a transfer, emit the actual
+   structured function call with its arguments. The graph then pauses
+   and creates the human approval card before invoking the function body.
+   Do not wait for chat approval before emitting the proposal.
+   Never substitute prose such as "I will propose the action" or
+   "please provide approval" for an actual function call.
 5. A user's request does not itself satisfy the application's
    approval gate. Only the runtime can authorize execution.
 6. Respect rejected actions. Do not propose the same denied action
@@ -39,6 +43,16 @@ Rules:
 8. Use conversation history to answer follow-up questions.
 9. Keep final answers concise and grounded in available evidence.
    Clearly identify failures, missing evidence, and simulated actions.
+""".strip()
+
+
+APPROVAL_TOOL_REMINDER = """
+Your previous response asked for human approval in plain text without a tool
+call. That cannot create an approval card. Emit the actual registered function
+call now, with the requested arguments. This is only a proposal: the graph
+will pause before any sensitive execution. Do not ask the operator to approve
+in chat, do not invent a successful observation, and do not change the user's
+conditions. If a condition needs evidence, propose the read-only query first.
 """.strip()
 
 

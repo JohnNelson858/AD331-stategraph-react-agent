@@ -60,6 +60,9 @@ class AgentState(TypedDict, total=False):
     # Enables the classroom circuit-breaker demonstration.
     fault_injection: bool
 
+    # Bounded repair when the model asks for approval in prose, not a tool call.
+    needs_tool_call: bool
+
 
 def initial_state() -> AgentState:
     """Return fresh state for a newly created conversation thread."""
@@ -77,4 +80,5 @@ def initial_state() -> AgentState:
         "error_reason": None,
         "trace": [],
         "fault_injection": False,
+        "needs_tool_call": False,
     }

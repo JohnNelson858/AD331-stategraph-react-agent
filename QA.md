@@ -5,14 +5,20 @@
 | Check | Result |
 | --- | --- |
 | `uv sync --locked` | Passed with the committed lockfile, Python 3.11.18 in the authoring environment. John's earlier environment used Python 3.11.17. |
-| `uv run pytest -v` | **49 passed**. No real API keys or live model requests are used by these tests. |
+| `uv run pytest -v` | **59 passed**. No real API keys or live model requests are used by these tests. |
 | `node --check src/static/app.js` | Passed. Node is only a development syntax-check tool; the app has no Node runtime requirement. |
 | `git diff --check` | Passed. |
 | Real Chromium browser flow | Passed login, metrics, memory, scale approval, page-refresh/resume, transfer rejection, repeat diagnostic, and the combined two-ticket workflow. |
 | Responsive browser layout | Reviewed at 1440×1000 and 390×844; no horizontal mobile overflow. No JavaScript page exceptions in the walkthrough. |
 | Existing user live check | John reported successful live OpenAI metrics (7.2%, three replicas), same-thread name recall, and SQLite save before repository completion. The assistant did not repeat paid calls. |
-| Docker image build/runtime | **Not run in the authoring environment: Docker CLI/daemon unavailable.** Complete this on the laptop with `docker compose up --build -d` and the checks in DOCKER.md. |
+| Docker image build/runtime | John verified the original image built and started, health returned live/LangGraph/SQLite, and the metrics prompt returned 7.2% and three replicas. The approval-handoff repair needs a local image rebuild. Docker CLI/daemon remains unavailable in the authoring environment. |
 | Render deployment | Prepared and documented; actual service deployment and its URL remain to be verified. |
+
+## Live approval-handoff regression
+
+John’s live model returned prose asking for approval while the UI marked the text-only turn Completed. Neither action had executed, and no approval card existed. The offline example model had emitted correct calls, so the earlier suite did not catch this live response pattern.
+
+`tests/test_tool_handoff.py` adds ten cases: both screenshot patterns with approval and rejection; a repeated no-call response; six-turn-budget preservation; three informational/final-answer non-regressions; and the actual OpenAI SDK request payload through HTTPX MockTransport. The payload test verifies `tool_choice="required"`, all four schemas, and sequential calling without making a network request. A user live retest is still needed after rebuilding.
 
 ## Automated coverage
 

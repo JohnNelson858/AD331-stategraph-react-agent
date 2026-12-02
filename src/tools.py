@@ -69,7 +69,13 @@ def scale_kubernetes_cluster(
     service_name: ServiceName,
     replica_count: ReplicaCount,
 ) -> dict:
-    """Simulate scaling a service. Requires human approval before invocation."""
+    """Propose a simulated replica change by emitting this function call.
+
+    Call this when the operator requests scaling. The graph intercepts the
+    proposal and displays an approval card BEFORE invoking the function body.
+    Do not ask for permission in chat instead of emitting the function call.
+    The returned result describes an approved simulation, never a real change.
+    """
     return {
         "ok": True,
         "simulated": True,
@@ -89,7 +95,13 @@ def execute_wire_transfer(
     recipient_id: VendorId,
     amount_usd: TransferAmount,
 ) -> dict:
-    """Simulate a USD transfer. Requires human approval before invocation."""
+    """Propose a simulated USD transfer by emitting this function call.
+
+    Call this when the operator requests a transfer. The graph intercepts the
+    proposal and displays an approval card BEFORE invoking the function body.
+    Do not ask for permission in chat instead of emitting the function call.
+    The returned result describes an approved simulation; no money moves.
+    """
     amount = Decimal(str(amount_usd)).quantize(Decimal("0.01"))
 
     return {

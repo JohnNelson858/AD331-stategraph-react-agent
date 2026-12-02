@@ -69,6 +69,27 @@ The final repository includes the actual dashboard assets, and the Dockerfile ex
 
 **Verification:** `tests/test_web_api.py::test_dashboard_and_static_assets_exist_in_fresh_checkout` requests the root page, stylesheet, and JavaScript and checks HTTP 200. Syntax checking and browser review are separately described in `QA.md`.
 
+## Audit 3 — Live model asked for chat approval without a function call
+
+**Locations:** `src/tools.py`, `src/model.py`, `src/agent_node.py`, `src/graph.py`, and `src/state.py`.
+
+John’s live scaling and transfer screenshots showed Completed responses containing “Please provide the necessary approval to proceed” but no approval card. The live model was describing a future proposal instead of emitting it. Tool descriptions said approval was required before invocation, which confused model proposal with application execution. The agent node also treated every valid text-only response as completed.
+
+```diff
+-"""Simulate a USD transfer. Requires human approval before invocation."""
++"""Propose a simulated USD transfer by emitting this function call.
++The graph intercepts the proposal and displays an approval card
++BEFORE invoking the function body."""
+
+-"status": "running" if requests else "completed"
++"status": "running" if requests or needs_repair else "completed"
++"needs_tool_call": needs_repair
+```
+
+The system instruction now explicitly separates emitting a proposal from executing the tool body. A recognized chat-approval handoff triggers one checkpointed repair cycle. The retry adds a reminder and overrides tool choice to `required` only for that attempt. It counts toward the same six-turn bound. A repeated text-only response ends with `MISSING_TOOL_PROPOSAL`; an actual proposal still passes the existing normalizer, repeat detector, exact approval gate, and independent executor authorization. This reliability heuristic is not an authorization decision or a general natural-language intent parser.
+
+**Verification:** ten new tests reproduce the screenshot patterns through HTTP for both tools and both decisions, assert zero executions before approval, check bounded failure and the six-turn boundary, retain ordinary informational answers, and inspect the actual SDK payload with a mock HTTP transport. No real OpenAI call was made during this repair. The user must pull, rebuild, and retest in live mode. The prior 49-test suite used correct scripted tool proposals and therefore missed this particular live-model behavior.
+
 ## State/checkpoint audit — inspected and retained controls
 
 | Concern from assignment | Finding and verification |

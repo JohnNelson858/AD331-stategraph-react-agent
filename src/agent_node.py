@@ -1,13 +1,39 @@
 """Bounded model invocation for the state graph."""
 
+import re
+
 from langchain_core.messages import AIMessage, SystemMessage
 
 from src.circuit_breaker import (
     CircuitBreakerTripped,
     ensure_reasoning_allowed,
 )
-from src.model import SYSTEM_PROMPT
+from src.model import APPROVAL_TOOL_REMINDER, SYSTEM_PROMPT
 from src.state import AgentState
+
+
+def asks_for_chat_approval(response: AIMessage) -> bool:
+    """Recognize an approval handoff, not a general mention of HITL.
+
+    This is a bounded reliability repair, not an authorization decision.
+    All proposals still pass the normal schema, hash, and approval gates.
+    """
+    if isinstance(response.content, str):
+        text = response.content
+    else:
+        text = " ".join(
+            item.get("text", "") for item in response.content
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        )
+    patterns = (
+        r"\bplease\s+(?:provide|give|grant|confirm)\b.{0,100}\b(?:approval|permission|authorization)\b",
+        r"\bplease\s+(?:approve|authorize)\s+(?:this|the|that)\b",
+        r"\b(?:do|would|can|could)\s+you\s+(?:approve|authorize)\b",
+        r"\b(?:awaiting|waiting for)\s+(?:(?:your|human|the)\s+)?(?:approval|permission|authorization)\b",
+        r"\b(?:I|we)\s+(?:need|require)\s+your\s+(?:approval|permission|authorization)\b",
+        r"\b(?:I|we)\s+will\s+propose\b.{0,100}\b(?:tool\s*call|action)\b",
+    )
+    return any(re.search(pattern, text, re.IGNORECASE | re.DOTALL) for pattern in patterns)
 
 
 def make_agent_node(model):
@@ -31,6 +57,7 @@ def make_agent_node(model):
             "iteration_count": count,
             "status": "error",
             "error_reason": reason,
+            "needs_tool_call": False,
             "trace": event(state, reason),
         }
 
@@ -50,12 +77,14 @@ def make_agent_node(model):
         current_turn = completed_turns + 1
 
         try:
-            response = await model.ainvoke(
-                [
-                    SystemMessage(content=SYSTEM_PROMPT),
-                    *state.get("messages", []),
-                ]
-            )
+            messages = [SystemMessage(content=SYSTEM_PROMPT), *state.get("messages", [])]
+            selected_model = model
+            if state.get("needs_tool_call", False):
+                messages.append(SystemMessage(content=APPROVAL_TOOL_REMINDER))
+                # Override only this retry; later final answers remain free text.
+                if hasattr(model, "bind"):
+                    selected_model = model.bind(tool_choice="required")
+            response = await selected_model.ainvoke(messages)
 
             if not isinstance(response, AIMessage):
                 raise ValueError("Expected an AIMessage.")
@@ -105,6 +134,14 @@ def make_agent_node(model):
                 f"MODEL_ERROR: {type(exc).__name__}.",
             )
 
+        if not requests and state.get("needs_tool_call", False):
+            return failure(
+                state, current_turn,
+                "MISSING_TOOL_PROPOSAL: The model did not emit the function call needed for an approval card.",
+            )
+
+        needs_repair = not requests and asks_for_chat_approval(response)
+
         return {
             "messages": [response],
             "iteration_count": current_turn,
@@ -112,12 +149,15 @@ def make_agent_node(model):
             "current_tool_call": None,
             "pending_approval": None,
             "approval_status": None,
-            "status": "running" if requests else "completed",
+            "status": "running" if requests or needs_repair else "completed",
+            "needs_tool_call": needs_repair,
             "error_reason": None,
             "trace": event(
                 state,
-                f"Turn {current_turn}: "
-                f"{len(requests)} tool call(s) proposed.",
+                f"Turn {current_turn}: " + (
+                    "Approval requested in prose; retrying for a structured tool proposal."
+                    if needs_repair else f"{len(requests)} tool call(s) proposed."
+                ),
             ),
         }
 
